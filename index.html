@@ -1,0 +1,380 @@
+<!DOCTYPE html><html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EchoVault - Web Engine</title>
+    <!-- Tailwind CSS from CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0B0F19;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1E293B;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-200 min-h-screen flex flex-col justify-between antialiased selection:bg-indigo-500/30">
+
+
+    <!-- App Header -->
+    <header class="border-b border-slate-800 bg-[#0B0F19]/80 backdrop-blur sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i data-lucide="sparkles" class="text-indigo-500 w-6 h-6"></i>
+                <h1 class="text-xl font-bold tracking-tight text-white">EchoVault</h1>
+            </div>
+            <span class="text-xs bg-slate-800 text-slate-400 px-3 py-1.5 rounded-full font-medium border border-slate-700/50">Web Compilation v1.0</span>
+        </div>
+    </header>
+
+
+    <!-- Main Workspace Container -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 flex flex-col gap-6 custom-scrollbar overflow-y-auto">
+        
+        <!-- API Configuration Panel -->
+        <details class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 group" open>
+            <summary class="list-none flex items-center justify-between cursor-pointer font-semibold text-sm text-slate-400 select-none">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="key" class="w-4 h-4 text-indigo-400"></i>
+                    <span>Configure API Credentials</span>
+                </div>
+                <span class="text-xs group-open:hidden text-indigo-400">Click to expand Setup</span>
+                <span class="text-xs hidden group-open:block text-slate-500">Click to collapse</span>
+            </summary>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-800">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Soniox API Key</label>
+                    <input type="password" id="sonioxKey" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors" placeholder="Paste Soniox API Key...">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Gemini API Key</label>
+                    <input type="password" id="geminiKey" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors" placeholder="Paste Gemini API Key...">
+                </div>
+            </div>
+        </details>
+
+
+        <!-- Dynamic Feedback Display -->
+        <div class="text-center py-4">
+            <p id="statusMessage" class="text-slate-400 text-base font-medium">Configure credentials above, then launch your recording.</p>
+            <p id="timerText" class="text-red-500 text-4xl font-extrabold tracking-tight mt-3 font-mono hidden">00:00</p>
+        </div>
+
+
+        <!-- Processing Loader -->
+        <div id="loaderView" class="hidden flex flex-col items-center justify-center py-12 gap-4">
+            <div class="w-12 h-12 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin"></div>
+            <p class="text-sm text-slate-500 font-medium">Preserving structural intent, thoughts, and core context details...</p>
+        </div>
+
+
+        <!-- Rendered Outputs -->
+        <div id="resultWorkspace" class="hidden flex flex-col gap-6 animate-fadeIn">
+            <h2 id="generatedTitle" class="text-2xl font-extrabold text-white tracking-tight"></h2>
+            
+            <!-- Article Canvas -->
+            <div class="bg-slate-900/40 border border-slate-800 rounded-xl p-6 shadow-xl">
+                <div class="flex items-center gap-2 mb-4 text-emerald-400 border-b border-slate-800/60 pb-3">
+                    <i data-lucide="file-text" class="w-5 h-5"></i>
+                    <h3 class="font-bold text-sm tracking-wide uppercase">Polished Knowledge Article</h3>
+                </div>
+                <div id="articleBody" class="text-slate-300 text-base leading-relaxed whitespace-pre-wrap"></div>
+            </div>
+
+
+            <!-- Clarification Questions -->
+            <div id="questionsCard" class="hidden bg-indigo-950/20 border border-amber-900/40 rounded-xl p-6 shadow-xl">
+                <div class="flex items-center gap-2 mb-3 text-amber-500">
+                    <i data-lucide="help-circle" class="w-5 h-5"></i>
+                    <h3 class="font-bold text-sm tracking-wide uppercase">Ambiguities &amp; Clarification Prompts</h3>
+                </div>
+                <p class="text-slate-400 text-xs mb-4 leading-normal">The synthesis engine highlighted details that appeared contradictory or incomplete during processing. Elaborate on these during your next entry:</p>
+                <div id="questionsList" class="flex flex-col gap-3"></div>
+            </div>
+        </div>
+    </main>
+
+
+    <!-- Control Panel -->
+    <footer class="bg-[#0F172A] border-t border-slate-800 py-6 px-4 shrink-0 shadow-2xl">
+        <div class="max-w-4xl mx-auto flex flex-col items-center gap-3">
+            <button id="recordTriggerBtn" class="group w-16 h-16 rounded-full bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center transition-all duration-300 shadow-lg shadow-indigo-600/20 active:scale-95 focus:outline-none">
+                <div id="recordIconWrapper" class="text-white transition-transform group-hover:scale-110">
+                    <i data-lucide="mic" id="micIcon" class="w-7 h-7"></i>
+                    <i data-lucide="square" id="squareIcon" class="w-7 h-7 hidden fill-white"></i>
+                </div>
+            </button>
+            <p id="controlActionText" class="text-xs font-semibold text-slate-500 tracking-wide uppercase select-none">Click to start Recording</p>
+        </div>
+    </footer>
+
+
+    <!-- SDKs -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@google/generative-ai": "https://esm.run/@google/generative-ai"
+        }
+      }
+    </script>
+    
+    <script type="module">
+        import { GoogleGenAI } from '@google/generative-ai';
+
+
+        // DOM references
+        const sonioxKeyInput = document.getElementById('sonioxKey');
+        const geminiKeyInput = document.getElementById('geminiKey');
+        const statusMessage = document.getElementById('statusMessage');
+        const timerText = document.getElementById('timerText');
+        const loaderView = document.getElementById('loaderView');
+        const resultWorkspace = document.getElementById('resultWorkspace');
+        const generatedTitle = document.getElementById('generatedTitle');
+        const articleBody = document.getElementById('articleBody');
+        const questionsCard = document.getElementById('questionsCard');
+        const questionsList = document.getElementById('questionsList');
+        const recordTriggerBtn = document.getElementById('recordTriggerBtn');
+        const micIcon = document.getElementById('micIcon');
+        const squareIcon = document.getElementById('squareIcon');
+        const controlActionText = document.getElementById('controlActionText');
+
+
+        // State
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let timerInterval = null;
+        let startTime = null;
+
+
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+
+        // Toggle recording
+        recordTriggerBtn.addEventListener('click', async () => {
+            if (!isRecording) {
+                await startRecording();
+            } else {
+                await stopRecording();
+            }
+        });
+
+
+        async function startRecording() {
+            const sonioxKey = sonioxKeyInput.value.trim();
+            const geminiKey = geminiKeyInput.value.trim();
+
+
+            if (!sonioxKey || !geminiKey) {
+                alert('Please enter both Soniox and Gemini API keys.');
+                return;
+            }
+
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) audioChunks.push(event.data);
+                };
+
+
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/mp4' });
+                    await processAudio(audioBlob);
+                };
+
+
+                mediaRecorder.start();
+                isRecording = true;
+
+
+                // Update UI
+                micIcon.classList.add('hidden');
+                squareIcon.classList.remove('hidden');
+                recordTriggerBtn.classList.replace('bg-indigo-600', 'bg-red-600');
+                recordTriggerBtn.classList.replace('hover:bg-indigo-500', 'hover:bg-red-500');
+                controlActionText.innerText = "Click to stop & compute";
+                statusMessage.innerText = "Capturing brainstorm audio streams live...";
+
+
+                timerText.classList.remove('hidden');
+                startTime = Date.now();
+                timerInterval = setInterval(() => {
+                    const totalSeconds = Math.floor((Date.now() - startTime) / 1000);
+                    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+                    const seconds = String(totalSeconds % 60).padStart(2, '0');
+                    timerText.innerText = `${minutes}:${seconds}`;
+                }, 1000);
+            } catch (err) {
+                console.error('Microphone access error:', err);
+                alert('Could not access microphone. Please grant permission and use HTTPS.');
+            }
+        }
+
+
+        async function stopRecording() {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+            mediaRecorder.stop();
+            mediaRecorder.stream.getTracks().forEach(track => track.stop());
+            isRecording = false;
+            clearInterval(timerInterval);
+            timerText.classList.add('hidden');
+
+
+            squareIcon.classList.add('hidden');
+            micIcon.classList.remove('hidden');
+            recordTriggerBtn.classList.replace('bg-red-600', 'bg-indigo-600');
+            recordTriggerBtn.classList.replace('hover:bg-red-500', 'hover:bg-indigo-500');
+            controlActionText.innerText = "Click to start recording";
+        }
+
+
+        async function processAudio(audioBlob) {
+            const sonioxKey = sonioxKeyInput.value.trim();
+            const geminiKey = geminiKeyInput.value.trim();
+
+
+            resultWorkspace.classList.add('hidden');
+            loaderView.classList.remove('hidden');
+            statusMessage.innerText = "Transcribing with Soniox STT Model 5...";
+
+
+            try {
+                // 1. Convert to base64
+                const base64Audio = await blobToBase64(audioBlob);
+
+
+                // 2. Soniox transcription
+                const sonioxResponse = await fetch('https://api.soniox.com/v1/transcribe', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${sonioxKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        model: 'en_v5',
+                        audio_data: base64Audio,
+                        reference_name: 'web_brainstorm.mp4'
+                    })
+                });
+
+
+                if (!sonioxResponse.ok) {
+                    const errData = await sonioxResponse.json();
+                    throw new Error(errData.message || 'Soniox transcription failed.');
+                }
+
+
+                const sonioxResult = await sonioxResponse.json();
+                const rawTranscript = sonioxResult.words?.map(w => w.text).join(' ') || '';
+                if (!rawTranscript.trim()) {
+                    throw new Error('No spoken content detected. Check your microphone.');
+                }
+
+
+                // 3. Gemini processing
+                statusMessage.innerText = "Structuring and evaluating using Gemini 3 Flash...";
+                const ai = new GoogleGenAI({ apiKey: geminiKey });
+                const model = ai.getGenerativeModel({ model: 'gemini-2.0-flash' });
+
+
+                const systemInstruction = `
+You are a precise knowledge-base synthesizer. Your task is to turn a messy, long voice brainstorming transcript into a clean, perfectly structured article.
+CRITICAL RULES:
+1. Preserve the user's exact thoughts, meanings, data points, and viewpoints.
+2. Correct grammar, fix punctuation errors, repair obvious wrong-word STT errors, and logically reorder ideas into structured readable sections.
+3. Absolutely DO NOT invent new information, inject external examples, or remove unique arguments.
+4. DO NOT change the user's core opinions.
+
+
+SURFACING QUESTIONS:
+If any part of the transcript is foggy, heavily contradictory, incomplete, or ambiguous, you must append a specialized "Clarification Questions" section at the very end of your response.
+
+
+OUTPUT FORMAT REQUIREMENT:
+Return your output strictly as a structured JSON object with this shape:
+{
+"title": "Clean concise title based on content",
+"cleanArticle": "The polished markdown-formatted article text here...",
+"questions": ["Question 1 regarding ambiguity...", "Question 2..."]
+}
+If there are no ambiguities, provide an empty array [] for "questions".
+`;
+
+
+                const result = await model.generateContent({
+                    contents: [{ role: 'user', parts: [{ text: rawTranscript }] }],
+                    generationConfig: {
+                        systemInstruction: systemInstruction,
+                        responseMimeType: 'application/json',
+                        temperature: 0.2
+                    }
+                });
+
+
+                const parsedPayload = JSON.parse(result.response.text());
+
+
+                // 4. Update UI
+                generatedTitle.innerText = parsedPayload.title || "Brainstorm Artifact Analysis";
+                articleBody.innerText = parsedPayload.cleanArticle;
+
+
+                questionsList.innerHTML = '';
+                if (parsedPayload.questions && parsedPayload.questions.length > 0) {
+                    parsedPayload.questions.forEach(q => {
+                        const row = document.createElement('div');
+                        row.className = "flex items-start gap-3 bg-slate-900/80 border border-slate-800 p-3 rounded-lg";
+                        row.innerHTML = `<span class="text-amber-500 font-extrabold text-sm select-none">?</span> <p class="text-sm text-slate-200 leading-normal">${q}</p>`;
+                        questionsList.appendChild(row);
+                    });
+                    questionsCard.classList.remove('hidden');
+                } else {
+                    questionsCard.classList.add('hidden');
+                }
+
+
+                statusMessage.innerText = "Knowledge base compilation completed successfully.";
+                resultWorkspace.classList.remove('hidden');
+            } catch (error) {
+                console.error('Processing error:', error);
+                statusMessage.innerText = `Pipeline Execution Fault: ${error.message}`;
+                alert(`Error: ${error.message}`);
+            } finally {
+                loaderView.classList.add('hidden');
+            }
+        }
+
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = reject;
+                reader.onloadend = () => {
+                    const dataUrl = reader.result;
+                    const base64Data = dataUrl.split(',')[1];
+                    resolve(base64Data);
+                };
+                reader.readAsDataURL(blob);
+            });
+        }
+    </script>
+</body>
+</html>
