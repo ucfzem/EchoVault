@@ -270,15 +270,19 @@
                     },
                     body: JSON.stringify({
                         model: 'en_v5',
-                        audio_data: base64Audio,
+                        audio: base64Audio,
                         reference_name: 'web_brainstorm.mp4'
                     })
                 });
 
 
                 if (!sonioxResponse.ok) {
-                    const errData = await sonioxResponse.json();
-                    throw new Error(errData.message || 'Soniox transcription failed.');
+                    let errorMessage = 'Soniox transcription failed.';
+                    try {
+                        const errData = await sonioxResponse.json();
+                        errorMessage = errData.message || errData.error || errorMessage;
+                    } catch (e) { /* response was not JSON */ }
+                    throw new Error(errorMessage);
                 }
 
 
@@ -321,8 +325,8 @@ If there are no ambiguities, provide an empty array [] for "questions".
 
                 const result = await model.generateContent({
                     contents: [{ role: 'user', parts: [{ text: rawTranscript }] }],
+                    systemInstruction: systemInstruction,
                     generationConfig: {
-                        systemInstruction: systemInstruction,
                         responseMimeType: 'application/json',
                         temperature: 0.2
                     }
