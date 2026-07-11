@@ -1,5 +1,4 @@
-<!DOCTYPE html><html lang="en">
-<head>
+<!DOCTYPE html><html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BrainForge AI - Web Engine</title>
@@ -23,9 +22,18 @@
             background: #475569;
             border-radius: 3px;
         }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.4s ease-out;
+        }
     </style>
 </head>
 <body class="text-slate-200 min-h-screen flex flex-col justify-between antialiased selection:bg-indigo-500/30">
+
+
 
 
     <!-- App Header -->
@@ -38,6 +46,8 @@
             <span class="text-xs bg-slate-800 text-slate-400 px-3 py-1.5 rounded-full font-medium border border-slate-700/50">Web Compilation v1.0</span>
         </div>
     </header>
+
+
 
 
     <!-- Main Workspace Container -->
@@ -66,6 +76,8 @@
         </details>
 
 
+
+
         <!-- Dynamic Feedback Display -->
         <div class="text-center py-4">
             <p id="statusMessage" class="text-slate-400 text-base font-medium">Configure credentials above, then launch your recording.</p>
@@ -73,11 +85,15 @@
         </div>
 
 
+
+
         <!-- Processing Loader -->
         <div id="loaderView" class="hidden flex flex-col items-center justify-center py-12 gap-4">
             <div class="w-12 h-12 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin"></div>
             <p class="text-sm text-slate-500 font-medium">Preserving structural intent, thoughts, and core context details...</p>
         </div>
+
+
 
 
         <!-- Rendered Outputs -->
@@ -94,6 +110,8 @@
             </div>
 
 
+
+
             <!-- Clarification Questions -->
             <div id="questionsCard" class="hidden bg-indigo-950/20 border border-amber-900/40 rounded-xl p-6 shadow-xl">
                 <div class="flex items-center gap-2 mb-3 text-amber-500">
@@ -107,10 +125,12 @@
     </main>
 
 
+
+
     <!-- Control Panel -->
     <footer class="bg-[#0F172A] border-t border-slate-800 py-6 px-4 shrink-0 shadow-2xl">
         <div class="max-w-4xl mx-auto flex flex-col items-center gap-3">
-            <button id="recordTriggerBtn" class="group w-16 h-16 rounded-full bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center transition-all duration-300 shadow-lg shadow-indigo-600/20 active:scale-95 focus:outline-none">
+            <button id="recordTriggerBtn" type="button" class="group w-16 h-16 rounded-full bg-indigo-600 hover:bg-indigo-500 flex items-center justify-center transition-all duration-300 shadow-lg shadow-indigo-600/20 active:scale-95 focus:outline-none">
                 <div id="recordIconWrapper" class="text-white transition-transform group-hover:scale-110">
                     <i data-lucide="mic" id="micIcon" class="w-7 h-7"></i>
                     <i data-lucide="square" id="squareIcon" class="w-7 h-7 hidden fill-white"></i>
@@ -119,6 +139,8 @@
             <p id="controlActionText" class="text-xs font-semibold text-slate-500 tracking-wide uppercase select-none">Click to start Recording</p>
         </div>
     </footer>
+
+
 
 
     <!-- SDKs -->
@@ -131,7 +153,9 @@
     </script>
     
     <script type="module">
-        import { GoogleGenAI } from '@google/generative-ai';
+        import { GoogleGenerativeAI } from '@google/generative-ai';
+
+
 
 
         // DOM references
@@ -151,6 +175,8 @@
         const controlActionText = document.getElementById('controlActionText');
 
 
+
+
         // State
         let mediaRecorder = null;
         let audioChunks = [];
@@ -159,23 +185,36 @@
         let startTime = null;
 
 
+
+
         // Initialize Lucide icons
         lucide.createIcons();
 
 
+
+
         // Toggle recording
         recordTriggerBtn.addEventListener('click', async () => {
-            if (!isRecording) {
-                await startRecording();
-            } else {
-                await stopRecording();
+            try {
+                if (!isRecording) {
+                    await startRecording();
+                } else {
+                    await stopRecording();
+                }
+            } catch (err) {
+                console.error('Record button handler error:', err);
+                alert('Something went wrong: ' + err.message);
             }
         });
+
+
 
 
         async function startRecording() {
             const sonioxKey = sonioxKeyInput.value.trim();
             const geminiKey = geminiKeyInput.value.trim();
+
+
 
 
             if (!sonioxKey || !geminiKey) {
@@ -184,10 +223,27 @@
             }
 
 
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Microphone access requires HTTPS (or localhost) and a supported browser.');
+                return;
+            }
+
+
+
+
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorder = new MediaRecorder(stream);
+
+
+                // Pick a mime type the browser actually supports
+                const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+                const supportedType = preferredTypes.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+
+
+                mediaRecorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
                 audioChunks = [];
+
+
 
 
                 mediaRecorder.ondataavailable = (event) => {
@@ -195,14 +251,21 @@
                 };
 
 
+
+
                 mediaRecorder.onstop = async () => {
-                    const audioBlob = new Blob(audioChunks, { type: 'audio/mp4' });
+                    const actualType = mediaRecorder.mimeType || 'audio/webm';
+                    const audioBlob = new Blob(audioChunks, { type: actualType });
                     await processAudio(audioBlob);
                 };
 
 
+
+
                 mediaRecorder.start();
                 isRecording = true;
+
+
 
 
                 // Update UI
@@ -212,6 +275,8 @@
                 recordTriggerBtn.classList.replace('hover:bg-indigo-500', 'hover:bg-red-500');
                 controlActionText.innerText = "Click to stop & compute";
                 statusMessage.innerText = "Capturing brainstorm audio streams live...";
+
+
 
 
                 timerText.classList.remove('hidden');
@@ -229,6 +294,8 @@
         }
 
 
+
+
         async function stopRecording() {
             if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
             mediaRecorder.stop();
@@ -236,6 +303,8 @@
             isRecording = false;
             clearInterval(timerInterval);
             timerText.classList.add('hidden');
+
+
 
 
             squareIcon.classList.add('hidden');
@@ -246,19 +315,27 @@
         }
 
 
+
+
         async function processAudio(audioBlob) {
             const sonioxKey = sonioxKeyInput.value.trim();
             const geminiKey = geminiKeyInput.value.trim();
 
 
+
+
             resultWorkspace.classList.add('hidden');
             loaderView.classList.remove('hidden');
-            statusMessage.innerText = "Transcribing with Soniox STT Model 5...";
+            statusMessage.innerText = "Transcribing with Soniox STT...";
+
+
 
 
             try {
                 // 1. Convert to base64
                 const base64Audio = await blobToBase64(audioBlob);
+
+
 
 
                 // 2. Soniox transcription
@@ -276,6 +353,8 @@
                 });
 
 
+
+
                 if (!sonioxResponse.ok) {
                     let errorMessage = 'Soniox transcription failed.';
                     try {
@@ -286,6 +365,8 @@
                 }
 
 
+
+
                 const sonioxResult = await sonioxResponse.json();
                 const rawTranscript = sonioxResult.words?.map(w => w.text).join(' ') || '';
                 if (!rawTranscript.trim()) {
@@ -293,10 +374,12 @@
                 }
 
 
+
+
                 // 3. Gemini processing
-                statusMessage.innerText = "Structuring and evaluating using Gemini 3 Flash...";
-                const ai = new GoogleGenAI({ apiKey: geminiKey });
-                const model = ai.getGenerativeModel({ model: 'gemini-2.0-flash' });
+                statusMessage.innerText = "Structuring and evaluating with Gemini...";
+
+
 
 
                 const systemInstruction = `
@@ -308,8 +391,12 @@ CRITICAL RULES:
 4. DO NOT change the user's core opinions.
 
 
+
+
 SURFACING QUESTIONS:
 If any part of the transcript is foggy, heavily contradictory, incomplete, or ambiguous, you must append a specialized "Clarification Questions" section at the very end of your response.
+
+
 
 
 OUTPUT FORMAT REQUIREMENT:
@@ -323,8 +410,9 @@ If there are no ambiguities, provide an empty array [] for "questions".
 `;
 
 
-                const result = await model.generateContent({
-                    contents: [{ role: 'user', parts: [{ text: rawTranscript }] }],
+                const genAI = new GoogleGenerativeAI(geminiKey);
+                const model = genAI.getGenerativeModel({
+                    model: 'gemini-2.0-flash',
                     systemInstruction: systemInstruction,
                     generationConfig: {
                         responseMimeType: 'application/json',
@@ -333,7 +421,12 @@ If there are no ambiguities, provide an empty array [] for "questions".
                 });
 
 
+
+
+                const result = await model.generateContent(rawTranscript);
                 const parsedPayload = JSON.parse(result.response.text());
+
+
 
 
                 // 4. Update UI
@@ -341,18 +434,23 @@ If there are no ambiguities, provide an empty array [] for "questions".
                 articleBody.innerText = parsedPayload.cleanArticle;
 
 
+
+
                 questionsList.innerHTML = '';
                 if (parsedPayload.questions && parsedPayload.questions.length > 0) {
                     parsedPayload.questions.forEach(q => {
                         const row = document.createElement('div');
                         row.className = "flex items-start gap-3 bg-slate-900/80 border border-slate-800 p-3 rounded-lg";
-                        row.innerHTML = `<span class="text-amber-500 font-extrabold text-sm select-none">?</span> <p class="text-sm text-slate-200 leading-normal">${q}</p>`;
+                        row.innerHTML = `<span class="text-amber-500 font-extrabold text-sm select-none">?</span> <p class="text-sm text-slate-200 leading-normal"></p>`;
+                        row.querySelector('p').innerText = q;
                         questionsList.appendChild(row);
                     });
                     questionsCard.classList.remove('hidden');
                 } else {
                     questionsCard.classList.add('hidden');
                 }
+
+
 
 
                 statusMessage.innerText = "Knowledge base compilation completed successfully.";
@@ -365,6 +463,8 @@ If there are no ambiguities, provide an empty array [] for "questions".
                 loaderView.classList.add('hidden');
             }
         }
+
+
 
 
         function blobToBase64(blob) {
