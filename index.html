@@ -80,7 +80,7 @@
 
         <!-- Dynamic Feedback Display -->
         <div class="text-center py-4">
-            <p id="statusMessage" class="text-slate-400 text-base font-medium">Configure credentials above, then launch your recording.</p>
+            <p id="statusMessage" class="text-slate-400 text-base font-medium">Enter at least one key (Soniox and/or Gemini), then launch your recording.</p>
             <p id="timerText" class="text-red-500 text-4xl font-extrabold tracking-tight mt-3 font-mono hidden">00:00</p>
         </div>
 
@@ -217,8 +217,8 @@
 
 
 
-            if (!sonioxKey || !geminiKey) {
-                alert('Please enter both Soniox and Gemini API keys.');
+            if (!sonioxKey && !geminiKey) {
+                alert('Please enter at least one API key (Soniox and/or Gemini).');
                 return;
             }
 
@@ -317,72 +317,7 @@
 
 
 
-        async function processAudio(audioBlob) {
-            const sonioxKey = sonioxKeyInput.value.trim();
-            const geminiKey = geminiKeyInput.value.trim();
-
-
-
-
-            resultWorkspace.classList.add('hidden');
-            loaderView.classList.remove('hidden');
-            statusMessage.innerText = "Transcribing with Soniox STT...";
-
-
-
-
-            try {
-                // 1. Convert to base64
-                const base64Audio = await blobToBase64(audioBlob);
-
-
-
-
-                // 2. Soniox transcription
-                const sonioxResponse = await fetch('https://api.soniox.com/v1/transcribe', {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${sonioxKey}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        model: 'en_v5',
-                        audio: base64Audio,
-                        reference_name: 'web_brainstorm.mp4'
-                    })
-                });
-
-
-
-
-                if (!sonioxResponse.ok) {
-                    let errorMessage = 'Soniox transcription failed.';
-                    try {
-                        const errData = await sonioxResponse.json();
-                        errorMessage = errData.message || errData.error || errorMessage;
-                    } catch (e) { /* response was not JSON */ }
-                    throw new Error(errorMessage);
-                }
-
-
-
-
-                const sonioxResult = await sonioxResponse.json();
-                const rawTranscript = sonioxResult.words?.map(w => w.text).join(' ') || '';
-                if (!rawTranscript.trim()) {
-                    throw new Error('No spoken content detected. Check your microphone.');
-                }
-
-
-
-
-                // 3. Gemini processing
-                statusMessage.innerText = "Structuring and evaluating with Gemini...";
-
-
-
-
-                const systemInstruction = `
+        const STRUCTURE_SYSTEM_INSTRUCTION = `
 You are a precise knowledge-base synthesizer. Your task is to turn a messy, long voice brainstorming transcript into a clean, perfectly structured article.
 CRITICAL RULES:
 1. Preserve the user's exact thoughts, meanings, data points, and viewpoints.
@@ -410,44 +345,198 @@ If there are no ambiguities, provide an empty array [] for "questions".
 `;
 
 
-                const genAI = new GoogleGenerativeAI(geminiKey);
-                const model = genAI.getGenerativeModel({
-                    model: 'gemini-2.0-flash',
-                    systemInstruction: systemInstruction,
-                    generationConfig: {
-                        responseMimeType: 'application/json',
-                        temperature: 0.2
-                    }
+
+
+                const AUDIO_SYSTEM_INSTRUCTION = `
+You are a precise knowledge-base synthesizer. You will receive an audio recording of a spoken brainstorm. First transcribe it faithfully, then turn that transcript into a clean, perfectly structured article.
+CRITICAL RULES:
+1. Preserve the speaker's exact thoughts, meanings, data points, and viewpoints.
+2. Correct grammar, fix punctuation errors, repair obvious mis-heard words, and logically reorder ideas into structured readable sections.
+3. Absolutely DO NOT invent new information, inject external examples, or remove unique arguments.
+4. DO NOT change the speaker's core opinions.
+
+
+
+
+SURFACING QUESTIONS:
+If any part of the audio is unclear, heavily contradictory, incomplete, or ambiguous, you must append a specialized "Clarification Questions" section at the very end of your response.
+
+
+
+
+OUTPUT FORMAT REQUIREMENT:
+Return your output strictly as a structured JSON object with this shape:
+{
+"title": "Clean concise title based on content",
+"cleanArticle": "The polished markdown-formatted article text here...",
+"questions": ["Question 1 regarding ambiguity...", "Question 2..."]
+}
+If there are no ambiguities, provide an empty array [] for "questions".
+`;
+
+
+
+
+        async function transcribeWithSoniox(audioBlob, sonioxKey) {
+            const base64Audio = await blobToBase64(audioBlob);
+
+
+
+
+            const sonioxResponse = await fetch('https://api.soniox.com/v1/transcribe', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${sonioxKey}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    model: 'en_v5',
+                    audio: base64Audio,
+                    reference_name: 'web_brainstorm.mp4'
+                })
+            });
+
+
+
+
+            if (!sonioxResponse.ok) {
+                let errorMessage = 'Soniox transcription failed.';
+                try {
+                    const errData = await sonioxResponse.json();
+                    errorMessage = errData.message || errData.error || errorMessage;
+                } catch (e) { /* response was not JSON */ }
+                throw new Error(errorMessage);
+            }
+
+
+
+
+            const sonioxResult = await sonioxResponse.json();
+            const rawTranscript = sonioxResult.words?.map(w => w.text).join(' ') || '';
+            if (!rawTranscript.trim()) {
+                throw new Error('No spoken content detected. Check your microphone.');
+            }
+            return rawTranscript;
+        }
+
+
+
+
+        async function structureTranscriptWithGemini(rawTranscript, geminiKey) {
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-2.0-flash',
+                systemInstruction: STRUCTURE_SYSTEM_INSTRUCTION,
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    temperature: 0.2
+                }
+            });
+            const result = await model.generateContent(rawTranscript);
+            return JSON.parse(result.response.text());
+        }
+
+
+
+
+        async function structureAudioWithGemini(audioBlob, geminiKey) {
+            const base64Audio = await blobToBase64(audioBlob);
+            const mimeType = audioBlob.type || 'audio/webm';
+
+
+
+
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-2.0-flash',
+                systemInstruction: AUDIO_SYSTEM_INSTRUCTION,
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    temperature: 0.2
+                }
+            });
+            const result = await model.generateContent([
+                { inlineData: { mimeType, data: base64Audio } }
+            ]);
+            return JSON.parse(result.response.text());
+        }
+
+
+
+
+        function renderStructuredPayload(payload) {
+            generatedTitle.innerText = payload.title || "Brainstorm Artifact Analysis";
+            articleBody.innerText = payload.cleanArticle;
+
+
+
+
+            questionsList.innerHTML = '';
+            if (payload.questions && payload.questions.length > 0) {
+                payload.questions.forEach(q => {
+                    const row = document.createElement('div');
+                    row.className = "flex items-start gap-3 bg-slate-900/80 border border-slate-800 p-3 rounded-lg";
+                    row.innerHTML = `<span class="text-amber-500 font-extrabold text-sm select-none">?</span> <p class="text-sm text-slate-200 leading-normal"></p>`;
+                    row.querySelector('p').innerText = q;
+                    questionsList.appendChild(row);
                 });
+                questionsCard.classList.remove('hidden');
+            } else {
+                questionsCard.classList.add('hidden');
+            }
+        }
 
 
 
 
-                const result = await model.generateContent(rawTranscript);
-                const parsedPayload = JSON.parse(result.response.text());
+        function renderRawTranscript(rawTranscript) {
+            generatedTitle.innerText = "Raw Transcript (no AI structuring)";
+            articleBody.innerText = rawTranscript;
+            questionsList.innerHTML = '';
+            questionsCard.classList.add('hidden');
+        }
 
 
 
 
-                // 4. Update UI
-                generatedTitle.innerText = parsedPayload.title || "Brainstorm Artifact Analysis";
-                articleBody.innerText = parsedPayload.cleanArticle;
+        async function processAudio(audioBlob) {
+            const sonioxKey = sonioxKeyInput.value.trim();
+            const geminiKey = geminiKeyInput.value.trim();
+            const hasSoniox = !!sonioxKey;
+            const hasGemini = !!geminiKey;
 
 
 
 
-                questionsList.innerHTML = '';
-                if (parsedPayload.questions && parsedPayload.questions.length > 0) {
-                    parsedPayload.questions.forEach(q => {
-                        const row = document.createElement('div');
-                        row.className = "flex items-start gap-3 bg-slate-900/80 border border-slate-800 p-3 rounded-lg";
-                        row.innerHTML = `<span class="text-amber-500 font-extrabold text-sm select-none">?</span> <p class="text-sm text-slate-200 leading-normal"></p>`;
-                        row.querySelector('p').innerText = q;
-                        questionsList.appendChild(row);
-                    });
-                    questionsCard.classList.remove('hidden');
+            resultWorkspace.classList.add('hidden');
+            loaderView.classList.remove('hidden');
+
+
+
+
+            try {
+                let rawTranscript = null;
+
+
+
+
+                if (hasSoniox) {
+                    statusMessage.innerText = "Transcribing with Soniox STT...";
+                    rawTranscript = await transcribeWithSoniox(audioBlob, sonioxKey);
+                }
+
+
+
+
+                if (hasGemini) {
+                    statusMessage.innerText = "Structuring and evaluating with Gemini...";
+                    const payload = rawTranscript
+                        ? await structureTranscriptWithGemini(rawTranscript, geminiKey)
+                        : await structureAudioWithGemini(audioBlob, geminiKey);
+                    renderStructuredPayload(payload);
                 } else {
-                    questionsCard.classList.add('hidden');
+                    // Soniox only: no AI cleanup available, show the raw transcript as-is
+                    renderRawTranscript(rawTranscript);
                 }
 
 
